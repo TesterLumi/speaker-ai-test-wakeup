@@ -1,0 +1,5 @@
+audio_file,utterance_text,test_type
+data/audio/A001_turn_on_living_room_light.wav,bật đèn phòng khách,device_control
+data/audio/A002_set_volume_30.wav,giảm âm lượng xuống 30 phần trăm,device_control
+data/audio/A003_weather_today.wav,hôm nay thời tiết thế nào,content_question
+

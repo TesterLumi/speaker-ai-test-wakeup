@@ -1,0 +1,51 @@
+{
+  "voices": [
+    {
+      "voice": "Linh",
+      "rate": 165,
+      "text": "Chiều nay mình đi chợ mua rau và trái cây nhé. Bạn nhớ mang theo túi vải. Bữa tối hôm nay cả nhà ăn cơm với cá và canh. Cuốn sách trên bàn là của bạn phải không. Ngày mai chúng ta đi công viên lúc tám giờ. Mình đang tìm chiếc áo màu xanh trong tủ."
+    },
+    {
+      "voice": "Linh",
+      "rate": 195,
+      "text": "Bạn đã xem bộ phim hôm qua chưa. Cảnh quay ở bờ biển rất đẹp. Cuối tuần này chúng mình gặp nhau ở quán cà phê gần công viên. Trên đường về nhớ mua thêm sữa và bánh mì. Mấy chậu cây ngoài ban công cần được tưới nước. Chiếc ghế bên cửa sổ đang còn trống."
+    },
+    {
+      "voice": "Daniel",
+      "rate": 175,
+      "text": "We are planning a picnic in the park this weekend. Please bring some sandwiches and fruit. The train leaves at nine in the morning. I left the blue notebook on the kitchen table. We can visit the museum after lunch and walk along the river before dinner."
+    },
+    {
+      "voice": "Samantha",
+      "rate": 185,
+      "text": "The garden looks lovely this afternoon. We planted tomatoes and flowers last week. Have you seen the new book on the shelf. Our friends are coming over for dinner on Saturday. There are fresh apples and oranges in the basket. Let us take a walk by the lake tomorrow."
+    }
+  ],
+  "backgrounds": [
+    {
+      "file": "conversation_crowd.wav",
+      "duration_seconds": 17.537,
+      "sample_rate": 48000,
+      "channels": 1,
+      "codec": "pcm_s16le",
+      "pcm_bits": 16,
+      "peak_dbfs": -6.12,
+      "rms_dbfs": -23.43,
+      "clipped_samples": 0,
+      "sha256": "5bcaba41df5f4ca9568c436169e43c640a527bf9cf7ebc57827db49c1a5ffea9"
+    },
+    {
+      "file": "conversation_vi.wav",
+      "duration_seconds": 17.537,
+      "sample_rate": 48000,
+      "channels": 1,
+      "codec": "pcm_s16le",
+      "pcm_bits": 16,
+      "peak_dbfs": -7.37,
+      "rms_dbfs": -23.67,
+      "clipped_samples": 0,
+      "sha256": "8c0aa8678661ff04fb98943656c1506c94d30a8fd45cc9d2c53c21b3352ab4bd"
+    }
+  ],
+  "note": "Synthetic overlapping voices; no target wakeword or assistant acknowledgement intentionally scripted."
+}

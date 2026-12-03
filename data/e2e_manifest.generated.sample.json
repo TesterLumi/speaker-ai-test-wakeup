@@ -1,0 +1,53 @@
+{
+  "manifest_id": "generated-manifest",
+  "cases": [
+    {
+      "test_case_id": "TC_0001",
+      "audio_file": "data/audio/A001_turn_on_living_room_light.wav",
+      "utterance_text": "bật đèn phòng khách",
+      "test_type": "device_control",
+      "expected_result": "",
+      "expected_device_state": {},
+      "expected_scene": null,
+      "required_answer_points": [],
+      "notes": "Generated from mapping CSV. Người dùng cần bổ sung expected_result/expected_device_state/required_answer_points.",
+      "inferred_fields": [
+        "expected_result",
+        "expected_device_state",
+        "required_answer_points"
+      ]
+    },
+    {
+      "test_case_id": "TC_0002",
+      "audio_file": "data/audio/A002_set_volume_30.wav",
+      "utterance_text": "giảm âm lượng xuống 30 phần trăm",
+      "test_type": "device_control",
+      "expected_result": "",
+      "expected_device_state": {},
+      "expected_scene": null,
+      "required_answer_points": [],
+      "notes": "Generated from mapping CSV. Người dùng cần bổ sung expected_result/expected_device_state/required_answer_points.",
+      "inferred_fields": [
+        "expected_result",
+        "expected_device_state",
+        "required_answer_points"
+      ]
+    },
+    {
+      "test_case_id": "TC_0003",
+      "audio_file": "data/audio/A003_weather_today.wav",
+      "utterance_text": "hôm nay thời tiết thế nào",
+      "test_type": "content_question",
+      "expected_result": "",
+      "expected_device_state": {},
+      "expected_scene": null,
+      "required_answer_points": [],
+      "notes": "Generated from mapping CSV. Người dùng cần bổ sung expected_result/expected_device_state/required_answer_points.",
+      "inferred_fields": [
+        "expected_result",
+        "expected_device_state",
+        "required_answer_points"
+      ]
+    }
+  ]
+}

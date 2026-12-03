@@ -1,0 +1,23 @@
+{
+  "speaker": {
+    "ip": "127.0.0.1",
+    "protocol": "mock",
+    "endpoint": "",
+    "timeout_seconds": 8
+  },
+  "audio_io": {
+    "provider": "mock",
+    "endpoint": "",
+    "timeout_seconds": 8
+  },
+  "evaluator": {
+    "provider": "mock",
+    "content_pass_threshold": 80
+  },
+  "paths": {
+    "manifest": "data/e2e_manifest.sample.json",
+    "home_context": "data/home_context.sample.json",
+    "runs_dir": "data/runs"
+  }
+}
+

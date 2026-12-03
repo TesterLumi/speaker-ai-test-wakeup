@@ -1,0 +1,50 @@
+{
+  "manifest_id": "demo-e2e-manifest",
+  "cases": [
+    {
+      "test_case_id": "TC_CONTROL_LIGHT_001",
+      "audio_file": "data/audio/A001_turn_on_living_room_light.wav",
+      "utterance_text": "bật đèn phòng khách",
+      "test_type": "device_control",
+      "expected_result": "Đèn phòng khách được bật.",
+      "expected_device_state": {
+        "living_room_light": {
+          "power": 1
+        }
+      },
+      "required_answer_points": [],
+      "notes": "Case mẫu điều khiển thiết bị.",
+      "inferred_fields": []
+    },
+    {
+      "test_case_id": "TC_SPEAKER_VOLUME_001",
+      "audio_file": "data/audio/A002_set_volume_30.wav",
+      "utterance_text": "giảm âm lượng xuống 30 phần trăm",
+      "test_type": "device_control",
+      "expected_result": "Âm lượng loa được đặt về 30%.",
+      "expected_device_state": {
+        "speaker": {
+          "volume": 30
+        }
+      },
+      "required_answer_points": [],
+      "notes": "Case mẫu điều khiển chính loa.",
+      "inferred_fields": []
+    },
+    {
+      "test_case_id": "TC_CONTENT_WEATHER_001",
+      "audio_file": "data/audio/A003_weather_today.wav",
+      "utterance_text": "hôm nay thời tiết thế nào",
+      "test_type": "content_question",
+      "expected_result": "Loa trả lời tình hình thời tiết hôm nay.",
+      "expected_device_state": {},
+      "required_answer_points": [
+        "thời tiết",
+        "27 độ"
+      ],
+      "notes": "Case mẫu câu hỏi nội dung. Điểm dựa trên thông tin nhà/facts.",
+      "inferred_fields": []
+    }
+  ]
+}
+

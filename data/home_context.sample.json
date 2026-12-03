@@ -1,0 +1,46 @@
+{
+  "home_id": "demo-home",
+  "rooms": [
+    {
+      "name": "phòng khách",
+      "devices": [
+        {
+          "id": "living_room_light",
+          "name": "đèn phòng khách",
+          "type": "light",
+          "state": {
+            "power": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "phòng giám đốc",
+      "devices": [
+        {
+          "id": "director_ac",
+          "name": "điều hòa phòng giám đốc",
+          "type": "air_conditioner",
+          "state": {
+            "power": 1,
+            "temperature": 26
+          }
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "sleep_mode",
+      "name": "đi ngủ",
+      "description": "Tắt đèn chính, giảm âm lượng và đóng rèm."
+    }
+  ],
+  "facts": [
+    {
+      "key": "weather_today",
+      "value": "Hôm nay thời tiết mát, khoảng 27 độ."
+    }
+  ]
+}
+

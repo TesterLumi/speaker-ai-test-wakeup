@@ -1,0 +1,35 @@
+{
+  "speaker": {
+    "protocol": "local_playback",
+    "timeout_seconds": 30,
+    "playback_command": "afplay \"{audio_path}\"",
+    "output_device_name": "JBL 1",
+    "response_audio": {
+      "mode": "microphone",
+      "microphone": {
+        "device": "MacBook Air Microphone",
+        "sample_rate": 16000,
+        "channels": 1,
+        "speech_threshold": 100,
+        "capture_during_playback": false,
+        "preroll_seconds": 0.0,
+        "start_after_playback_seconds": 1.5,
+        "start_timeout_seconds": 5,
+        "max_record_seconds": 15,
+        "silence_stop_seconds": 1.2
+      }
+    }
+  },
+  "evaluator": {
+    "provider": "gemini_audio",
+    "model": "gemini-3-flash-preview",
+    "content_pass_threshold": 80,
+    "request_timeout_seconds": 15,
+    "request_attempts": 3,
+    "fallback_models": ["gemini-flash-latest"]
+  },
+  "paths": {
+    "home_context": "data/home_context.md",
+    "runs_dir": "data/runs"
+  }
+}

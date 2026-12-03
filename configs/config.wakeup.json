@@ -1,0 +1,42 @@
+{
+  "speaker": {
+    "protocol": "local_playback",
+    "timeout_seconds": 30,
+    "playback_command": "afplay \"{audio_path}\"",
+    "output_device_name": "Jabra Speak2 55 MS",
+    "response_audio": {
+      "mode": "microphone",
+      "microphone": {
+        "device": "Jabra Speak2 55 MS",
+        "sample_rate": 16000,
+        "channels": 1,
+        "speech_threshold": 100,
+        "capture_during_playback": false,
+        "preroll_seconds": 0.0,
+        "start_after_playback_seconds": 1.5,
+        "start_timeout_seconds": 5,
+        "max_record_seconds": 15,
+        "silence_stop_seconds": 1.2
+      }
+    }
+  },
+  "evaluator": {
+    "provider": "gemini_audio",
+    "model": "gemini-3.1-flash-lite-preview",
+    "content_pass_threshold": 80,
+    "request_timeout_seconds": 20,
+    "request_attempts": 2,
+    "fallback_models": [
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash"
+    ]
+  },
+  "paths": {
+    "home_context": "data/home_context.md",
+    "runs_dir": "data/runs"
+  },
+  "local_audio_check": {
+    "threshold": 500,
+    "min_active_seconds": 0.2
+  }
+}

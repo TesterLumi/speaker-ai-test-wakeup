@@ -1,0 +1,19 @@
+{
+  "audio_io": {
+    "provider": "mock",
+    "endpoint": "",
+    "timeout_seconds": 60
+  },
+  "response_audio_judge": {
+    "provider": "mock",
+    "model": "mock-audio-judge",
+    "timeout_seconds": 60
+  },
+  "paths": {
+    "manifest": "data/audio_manifest.jsonl",
+    "reports_dir": "data/reports",
+    "logs_dir": "data/logs",
+    "response_audio_dir": "data/response_audio"
+  }
+}
+

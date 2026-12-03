@@ -1,0 +1,19 @@
+sdk:
+  provider: mock
+  endpoint: ""
+  timeout_seconds: 60
+
+ai_judge:
+  provider: mock
+  model: mock-judge
+  timeout_seconds: 60
+
+scoring:
+  max_end_to_end_latency_ms: 2500
+  enable_ai_judge: true
+
+paths:
+  manifest: data/audio_manifest.jsonl
+  reports_dir: data/reports
+  logs_dir: data/logs
+

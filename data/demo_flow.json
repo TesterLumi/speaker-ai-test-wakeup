@@ -1,0 +1,59 @@
+{
+  "flow_id": "lumi-demo-conversation-001",
+  "max_command_interval_seconds": 30,
+  "inter_step_delay_seconds": 0.5,
+  "evaluation_timeout_seconds": 30,
+  "stop_on_failure": false,
+  "steps": [
+    {
+      "test_case_id": "B1_WAKE_LUMI_001",
+      "audio_file": "data/audio/ok_lumi.m4a",
+      "audio_content": "Ok Lumi",
+      "test_type": "content_question",
+      "expected_result": "Loa phản hồi lời gọi đánh thức.",
+      "accepted_responses": ["Dạ", "Dạ em nghe", "Có em", "Em nghe", "Em đây", "Vâng có em", "Dạ tôi đây", "Dạ tôi nghe đây", "Tôi đây", "Tôi nghe đây", "Dạ tôi nghe", "Tôi nghe"]
+    },
+    {
+      "test_case_id": "B2_LIGHT_HAT_TRAN_ON_001",
+      "audio_file": "data/audio/on_hat_tran.mp3",
+      "audio_content": "Bật đèn hắt trần",
+      "test_type": "device_control",
+      "expected_result": "Đã bật đèn hắt trần.",
+      "expected_device_state": {
+        "d17": {
+          "power": 1
+        }
+      },
+      "accepted_responses": ["Đã bật", "Đã bật Hắt trần", "Đèn hắt trần đã bật", "Hắt trần đã bật", "Đã bật đèn Hắt trần"]
+    },
+    {
+      "test_case_id": "B3_LIGHT_CHUM_OFF_001",
+      "audio_file": "data/audio/off_den_chum.mp3",
+      "audio_content": "Tắt đèn chùm",
+      "test_type": "device_control",
+      "expected_result": "Đèn chùm được tắt.",
+      "expected_device_state": {
+        "d12": {
+          "power": 0
+        }
+      },
+      "accepted_responses": ["Đã tắt", "Đã tắt Đèn chùm", "Đèn chùm đã tắt", "Đã tắt đèn", "Tắt đèn chùm"]
+    },
+    {
+      "test_case_id": "B4_WEATHER_TODAY_001",
+      "audio_file": "data/audio/weather.mp3",
+      "audio_content": "Thời tiết hôm nay thế nào?",
+      "test_type": "content_question",
+      "expected_result": "Gemini đánh giá câu trả lời thời tiết hôm nay là đúng.",
+      "required_answer_points": ["thời tiết"]
+    },
+    {
+      "test_case_id": "B5_GOODBYE_001",
+      "audio_file": "data/audio/byebye.mp3",
+      "audio_content": "Tạm biệt",
+      "test_type": "content_question",
+      "expected_result": "Loa phản hồi tạm biệt.",
+      "accepted_responses": ["Tạm biệt"]
+    }
+  ]
+}

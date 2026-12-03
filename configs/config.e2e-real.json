@@ -1,0 +1,29 @@
+{
+  "speaker": {
+    "protocol": "local_playback",
+    "timeout_seconds": 30,
+    "playback_command": "",
+    "response_audio": {
+      "mode": "microphone",
+      "microphone": {
+        "device": null,
+        "sample_rate": 16000,
+        "channels": 1,
+        "speech_threshold": 150,
+        "start_timeout_seconds": 15,
+        "max_record_seconds": 20,
+        "silence_stop_seconds": 2
+      }
+    }
+  },
+  "evaluator": {
+    "provider": "gemini_audio",
+    "model": "gemini-3.8-flash",
+    "content_pass_threshold": 80
+  },
+  "paths": {
+    "manifest": "data/e2e_manifest.sample.json",
+    "home_context": "data/home_context.md",
+    "runs_dir": "data/runs"
+  }
+}

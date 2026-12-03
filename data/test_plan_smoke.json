@@ -1,0 +1,7 @@
+{
+  "plan_id": "smoke-001",
+  "name": "Smoke test co ban cho loa tro ly ao",
+  "description": "Dung kho audio de test cac tac vu pho bien: den, volume, thoi tiet.",
+  "audio_ids": ["A001", "A002", "A003"]
+}
+

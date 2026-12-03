@@ -1,0 +1,35 @@
+{
+  "speaker": {
+    "protocol": "local_playback",
+    "timeout_seconds": 30,
+    "playback_command": "",
+    "response_audio": {
+      "mode": "microphone",
+      "microphone": {
+        "device": null,
+        "sample_rate": 16000,
+        "channels": 1,
+        "speech_threshold": 500,
+        "start_timeout_seconds": 8,
+        "max_record_seconds": 20,
+        "silence_stop_seconds": 2
+      }
+    }
+  },
+  "evaluator": {
+    "provider": "gemini_audio",
+    "model": "gemini-3.8-flash",
+    "content_pass_threshold": 80
+  },
+  "paths": {
+    "manifest": "data/e2e_manifest.sample.json",
+    "home_context": "data/home_context.sample.json",
+    "runs_dir": "data/runs"
+  },
+  "disabled_http_speaker_example": {
+    "note": "Không dùng khi protocol=local_playback. Giữ lại để tham khảo nếu sau này muốn gửi audio qua IP.",
+    "protocol": "http",
+    "endpoint": "http://192.168.1.50:8080/run-audio-case"
+  }
+}
+
