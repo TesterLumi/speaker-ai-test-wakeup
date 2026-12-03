@@ -34,9 +34,5 @@
   "paths": {
     "home_context": "data/home_context.md",
     "runs_dir": "data/runs"
-  },
-  "local_audio_check": {
-    "threshold": 500,
-    "min_active_seconds": 0.2
   }
 }

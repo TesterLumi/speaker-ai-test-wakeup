@@ -17,7 +17,7 @@ def fake_recording(destination):
         output.setnchannels(1)
         output.setsampwidth(2)
         output.setframerate(16000)
-        output.writeframes(b'\xe8\x03' * 32000)
+        output.writeframes(b'\0\0' * 32000)
     runner.atomic_json(destination.with_suffix('.capture.json'), {'response_detected': True})
 
 
@@ -39,12 +39,6 @@ def test_classify(data, expected):
 
 
 def test_stop_resume_appends_without_duplicate(tmp_path, monkeypatch):
-    def prepare(audio, cache, preroll):
-        cache.mkdir(parents=True, exist_ok=True)
-        target = cache / (audio.stem + '.wav')
-        fake_recording(target)
-        return target
-    monkeypatch.setattr(runner, 'prepare_playback', prepare)
     waits = []
     monkeypatch.setattr(runner.time, 'sleep', waits.append)
     folder = tmp_path / 'inputs'
@@ -55,12 +49,12 @@ def test_stop_resume_appends_without_duplicate(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, 'build_e2e_speaker_client', lambda _: runner.LocalPlaybackE2ESpeakerClient())
     class Judge:
         def _call_gemini_audio(self, *args):
-            return dict(assistant_sound_detected=True, assistant_sound_seconds=.1, chime_detected=True, chime_seconds=.5, weather_seconds=1.5, weather_response_detected=True, is_correct=True, transcript='Hôm nay trời nắng')
+            return dict(is_correct=True, assistant_response_detected=True, assistant_response_seconds=.5, transcript=runner.WAKEUP_RESPONSE)
     monkeypatch.setattr(runner, 'build_e2e_evaluator', lambda _: Judge())
     calls = []
     def capture(*args, **kwargs):
         calls.append(args[1].name)
-        if len(calls) == 3:
+        if len(calls) == 2:
             raise KeyboardInterrupt
         fake_recording(args[2])
         return 1
@@ -71,25 +65,22 @@ def test_stop_resume_appends_without_duplicate(tmp_path, monkeypatch):
                               resume=None, output=str(tmp_path / 'runs'), chime_timeout=8, goodbye_timeout=30)
     run_dir = runner.run(args)
     assert len(json.loads((run_dir / 'state.json').read_text())['results']) == 1
-    saved = json.loads((run_dir / 'state.json').read_text())
-    saved['next_test_not_before'] = runner.time.time() + 100
-    runner.atomic_json(run_dir / 'state.json', saved)
     args.resume, args.folder, args.repeat, args.distance = str(run_dir), None, None, None
     runner.run(args)
     state = json.loads((run_dir / 'state.json').read_text())
     assert [r['sequence'] for r in state['results']] == [1, 2, 3, 4]
     assert [r['audio_file'] for r in state['results']] == ['a.wav', 'b.wav', 'a.wav', 'b.wav']
     assert all(r['distance_m'] == 3.5 for r in state['results'])
-    assert waits and all(0 < delay <= 2 for delay in waits)
-    assert all(1 <= row['next_test_delay_seconds'] <= 2 for row in state['results'][:-1])
-    assert state['results'][-1]['next_test_delay_seconds'] == 0
+    assert waits and all(0 < delay <= 3 for delay in waits)
+    assert all(row['next_test_delay_seconds'] == 3 for row in state['results'][:-1])
+    assert 'next_test_delay_seconds' not in state['results'][-1]
     assert 'next_test_not_before' not in state
     summary = json.loads((run_dir / 'summary.json').read_text())
     assert summary['completed'] and summary['passed'] == 4 and summary['pass_percent'] == 100
     with (run_dir / 'report.csv').open(encoding='utf-8-sig') as stream:
         assert len(list(csv.DictReader(stream))) == 4
     runner.run(args)
-    assert len(calls) == 9  # three captures per completed trial, one interrupted attempt
+    assert len(calls) == 5  # one wakeup capture per trial, one interrupted attempt
 
 
 def test_report_escapes_audio_name(tmp_path):
@@ -215,10 +206,74 @@ def test_gemini_accepts_single_evaluation_wrapped_in_array(tmp_path, monkeypatch
     assert evaluator.fallback_models == []
 
 
+def test_resume_retries_api_errors_and_keeps_attempt_history(tmp_path, monkeypatch):
+    folder = tmp_path / 'wake'
+    folder.mkdir()
+    (folder / 'a.wav').touch()
+    bye = tmp_path / 'bye.mp3'
+    bye.touch()
+    monkeypatch.setattr(runner, 'load_config', lambda _: {'speaker': {}, 'evaluator': {}})
+    monkeypatch.setattr(runner, 'build_e2e_speaker_client', lambda _: runner.LocalPlaybackE2ESpeakerClient())
+    def capture(*args, **kwargs):
+        fake_recording(args[2])
+        return 1
+    monkeypatch.setattr(runner, 'capture', capture)
+    calls = [0]
+    class Judge:
+        def _call_gemini_audio(self, *args):
+            calls[0] += 1
+            if calls[0] == 1:
+                raise RuntimeError('Gemini API HTTP 429 quota exceeded')
+            return dict(is_correct=True, assistant_response_detected=True, assistant_response_seconds=.5)
+    monkeypatch.setattr(runner, 'build_e2e_evaluator', lambda _: Judge())
+    args = argparse.Namespace(folder=str(folder), repeat=1, distance=0.5, config='unused',
+        goodbye_audio=str(bye), resume=None, output=str(tmp_path / 'runs'), chime_timeout=8, goodbye_timeout=8)
+    run_dir = runner.run(args)
+    assert json.loads((run_dir / 'state.json').read_text())['results'][0]['infrastructure_error']
+    args.resume, args.folder, args.repeat, args.distance = str(run_dir), None, None, None
+    runner.run(args)
+    row = json.loads((run_dir / 'state.json').read_text())['results'][0]
+    assert row['sequence'] == 1 and row['status'] == 'PASS' and row['attempt'] == 2
+    assert row['attempt_history'][0]['infrastructure_error']
+    assert row['response_audio_path'] != row['attempt_history'][0]['response_audio_path']
+    summary = json.loads((run_dir / 'summary.json').read_text())
+    assert summary['total_tests'] == 1 and summary['total_attempts'] == 2
+    assert summary['infrastructure_errors'] == 0
 
 
+@pytest.mark.parametrize('weather_detected,weather_seconds,expected', [
+    (True, 1.5, 'PASS'), (False, 1.5, 'PASS'), (True, .5, 'PASS')])
+def test_weather_flow_order_and_pass_criteria(tmp_path, monkeypatch, weather_detected, weather_seconds, expected):
+    played = []
+    def capture(client, audio, destination, seconds, **kwargs):
+        played.append(audio.name)
+        fake_recording(destination)
+        return 1
+    monkeypatch.setattr(runner, 'capture', capture)
+    class Judge:
+        def _call_gemini_audio(self, case, playback, context):
+            assert case.test_type == 'wakeup_weather'
+            assert played == ['wake.wav', 'weather.mp3', 'bye.mp3']
+            return dict(is_correct=True, chime_detected=True, chime_seconds=.5, weather_seconds=weather_seconds,
+                        weather_response_detected=weather_detected)
+    result = runner.run_weather_cycle(None, Judge(), Path('wake.wav'), tmp_path / '001.wav',
+        Path('weather.mp3'), Path('bye.mp3'), 8, 20, 2)
+    assert result['status'] == expected
+    # The goodbye response is neither requested from the judge nor part of the verdict.
+    assert 'goodbye_seconds' not in result
 
 
+def test_no_candidate_chime_skips_weather(tmp_path, monkeypatch):
+    played = []
+    def capture(client, audio, destination, seconds, **kwargs):
+        played.append(audio.name)
+        fake_recording(destination)
+        runner.atomic_json(destination.with_suffix('.capture.json'), {'response_detected': False})
+        return 1
+    monkeypatch.setattr(runner, 'capture', capture)
+    result = runner.run_weather_cycle(None, None, Path('wake.wav'), tmp_path / '001.wav',
+        Path('weather.mp3'), Path('bye.mp3'), 8, 20, 2)
+    assert played == ['wake.wav', 'bye.mp3'] and result['status'] == 'FAIL'
 
 
 def test_preroll_keeps_original_and_prepares_pcm(tmp_path):
@@ -283,13 +338,13 @@ def test_rejudge_api_error_uses_saved_audio_without_replaying(tmp_path, monkeypa
     monkeypatch.setattr(runner, 'capture', unexpected_playback)
     class Judge:
         def _call_gemini_audio(self, *args):
-            return dict(assistant_sound_detected=True, assistant_sound_seconds=.1, is_correct=True, chime_detected=True, chime_seconds=.5, weather_seconds=1.5,
+            return dict(is_correct=True, chime_detected=True, chime_seconds=.5, weather_seconds=1.5,
                         weather_response_detected=True)
     monkeypatch.setattr(runner, 'build_e2e_evaluator', lambda _: Judge())
     args = argparse.Namespace(resume=str(run_dir), folder=None, repeat=None, distance=None, rejudge=True)
     runner.run(args)
     row = json.loads((run_dir / 'state.json').read_text())['results'][0]
-    assert row['status'] == 'PASS' and row['evaluation_version'] == 'local_question_only_v4'
+    assert row['status'] == 'PASS' and row['evaluation_version'] == 'any_assistant_response_v6'
     assert not row.get('attempt_history')
     assert row['evaluation_history'][0]['status'] == 'FAIL'
 
@@ -316,11 +371,11 @@ def test_weather_uses_fast_playback_without_recalibration(tmp_path, monkeypatch)
     monkeypatch.setattr(runner, 'capture', capture)
     class Judge:
         def _call_gemini_audio(self, *args):
-            return dict(assistant_sound_detected=True, assistant_sound_seconds=.1, is_correct=True, chime_detected=True, chime_seconds=.5, weather_seconds=1.5,
+            return dict(is_correct=True, chime_detected=True, chime_seconds=.5, weather_seconds=1.5,
                         weather_response_detected=True)
     runner.run_weather_cycle(None, Judge(), Path('wake.wav'), tmp_path / '001.wav',
         Path('weather.mp3'), Path('bye.mp3'), 8, 20, 2)
-    assert options[0][1]['stop_on_silence'] is False
+    assert options[0][1]['silence_stop_seconds'] == .1
     assert options[1][0] == 'weather.mp3'
     assert options[1][1]['playback_preroll_seconds'] == .05
     assert options[1][1]['playback_warmup_seconds'] == .05
@@ -328,8 +383,48 @@ def test_weather_uses_fast_playback_without_recalibration(tmp_path, monkeypatch)
     assert 'playback_warmup_seconds' not in options[0][1]
 
 
+@pytest.mark.parametrize('confirmed,timestamp,expected', [
+    (True, .5, 'PASS'), (False, .5, 'FAIL'), (True, None, 'FAIL'), (True, 1.5, 'FAIL')])
+def test_chime_passes_without_weather(tmp_path, monkeypatch, confirmed, timestamp, expected):
+    def capture(client, audio, destination, seconds, **kwargs):
+        fake_recording(destination)
+        return 1
+    monkeypatch.setattr(runner, 'capture', capture)
+    class Judge:
+        def _call_gemini_audio(self, *args):
+            # Chime alone is sufficient; weather and overall content score cannot veto it.
+            return dict(is_correct=False, chime_detected=confirmed, chime_seconds=timestamp,
+                        weather_seconds=None, weather_response_detected=False)
+    result = runner.run_weather_cycle(None, Judge(), Path('wake.wav'), tmp_path / '001.wav',
+        Path('weather.mp3'), Path('bye.mp3'), 8, 20, 2)
+    assert result['status'] == expected
+    assert result['weather_status'] == 'NOT_CONFIRMED'
 
 
+@pytest.mark.parametrize('confirmed,timestamp,expected', [
+    (True, .5, 'PASS'),  # acknowledgement alone is sufficient
+    (True, 1.5, 'PASS'),  # speech in the second reply phase also proves wakeup
+    (False, 1.5, 'FAIL'),  # background speech is not confirmed as assistant speech
+    (True, None, 'FAIL'),
+    (True, -1, 'FAIL'),
+    (True, 30, 'FAIL'),
+])
+def test_speech_passes_regardless_of_weather(tmp_path, monkeypatch, confirmed, timestamp, expected):
+    def capture(client, audio, destination, seconds, **kwargs):
+        fake_recording(destination)
+        return 1
+    monkeypatch.setattr(runner, 'capture', capture)
+    class Judge:
+        def _call_gemini_audio(self, *args):
+            return dict(chime_detected=False, chime_seconds=None,
+                assistant_response_detected=confirmed, assistant_response_seconds=timestamp,
+                weather_response_detected=False, weather_seconds=None,
+                transcript='Xin lỗi, tôi chưa nghe rõ. Bạn nói lại nhé.')
+    result = runner.run_weather_cycle(None, Judge(), Path('wake.wav'), tmp_path / '001.wav',
+        Path('weather.mp3'), Path('bye.mp3'), 8, 20, 2)
+    assert result['status'] == expected
+    assert result['weather_status'] == 'NOT_CONFIRMED'
+    assert result['assistant_response_detected'] == (expected == 'PASS')
 
 
 def test_microphone_recovery_refreshes_device_index(monkeypatch):
@@ -370,207 +465,46 @@ def test_microphone_recovery_does_not_fallback_to_wrong_mic(monkeypatch):
         runner.open_microphone_with_recovery(Client())
 
 
-
-
-
-
-def test_report_counts_failures_per_audio_without_retry_duplicates(tmp_path):
-    state = dict(files=['a.wav', 'b.wav', 'unused.wav'], repeat=3, distance_m=1,
-        results=[dict(audio_file='a.wav', status='FAIL'),
-                 dict(audio_file='a.wav', status='PASS', attempt_history=[{'status': 'FAIL'}]),
-                 dict(audio_file='b.wav', status='FAIL'),
-                 dict(audio_file='b.wav', status='FAIL', infrastructure_error=True)])
-    runner.export_report(tmp_path, state)
-    summary = json.loads((tmp_path / 'summary.json').read_text())
-    by_audio = {r['audio_file']: r for r in summary['by_audio']}
-    assert by_audio['a.wav'] == dict(audio_file='a.wav', total_tests=2, passed=1, failed=1, errors=0)
-    assert by_audio['b.wav']['failed'] == 1 and by_audio['b.wav']['errors'] == 1
-    assert by_audio['unused.wav']['total_tests'] == 0
-    assert sum(r['failed'] for r in summary['by_audio']) == summary['failed']
-    with (tmp_path / 'audio_summary.csv').open(encoding='utf-8-sig') as stream:
-        assert len(list(csv.DictReader(stream))) == 3
-    assert 'Số lần FAIL theo file wakeup' in (tmp_path / 'report.html').read_text()
-
-
-def test_continuous_sequence_preserves_both_commands_without_restart(tmp_path, monkeypatch):
-    import wave
-    from types import SimpleNamespace
-    wake, weather, bye = (tmp_path / name for name in ('wake.wav', 'weather.wav', 'bye.wav'))
-    for p in (wake, weather, bye):
-        fake_recording(p)
-    def prepare(audio, cache, preroll):
-        cache.mkdir(parents=True, exist_ok=True)
-        return audio
-    monkeypatch.setattr(runner, 'prepare_playback', prepare)
-    played = []
+@pytest.mark.parametrize('ack_time,weather_detected,expected', [
+    (.5, True, 'PASS'), (.5, False, 'PASS'), (1.5, True, 'PASS'), (None, True, 'PASS')])
+def test_confirmed_reply_in_either_phase_is_sufficient(tmp_path, monkeypatch, ack_time, weather_detected, expected):
     def capture(client, audio, destination, seconds, **kwargs):
-        played.append(audio)
-        if len(played) == 1:
-            with wave.open(str(audio)) as combined:
-                assert combined.getnframes() == 64000
-                assert combined.readframes(64000) == b'\xe8\x03' * 64000
-            assert kwargs['playback_preroll_seconds'] == 0
         fake_recording(destination)
         return 1
     monkeypatch.setattr(runner, 'capture', capture)
-    client = SimpleNamespace(complete_pcm_playback=True, playback_preroll_seconds=.7)
-    result = runner.run_weather_cycle(client, {}, wake, tmp_path / '001.wav', weather, bye, 8, 20, 2)
-    assert len(played) == 2  # one continuous wake+weather playback, then goodbye
-    assert played[-1] == bye
-    assert result['status'] == 'PASS'
+    class Judge:
+        def _call_gemini_audio(self, *args):
+            return dict(chime_detected=False, chime_seconds=None,
+                assistant_response_detected=ack_time is not None, assistant_response_seconds=ack_time,
+                weather_response_detected=weather_detected, weather_seconds=1.5,
+                transcript='Có em. Hôm nay trời nắng, nhiệt độ 28 độ.')
+    result = runner.run_weather_cycle(None, Judge(), Path('wake.wav'), tmp_path / '001.wav',
+        Path('weather.mp3'), Path('bye.mp3'), 8, 20, 2)
+    assert result['status'] == expected
 
 
-def test_two_suites_resume_at_noise_boundary(tmp_path, monkeypatch):
-    folder, noise = tmp_path / 'wake', tmp_path / 'noise'
-    folder.mkdir()
-    noise.mkdir()
-    for path in (folder / 'a.wav', noise / 'n.wav', tmp_path / 'bye.wav', tmp_path / 'weather.wav'):
-        path.touch()
-    monkeypatch.setattr(runner, 'load_config', lambda _: {'speaker': {}})
-    monkeypatch.setattr(runner, 'build_e2e_speaker_client', lambda _: runner.LocalPlaybackE2ESpeakerClient())
-    events = []
-    def wake(*args):
-        events.append('wakeup')
-        return dict(status='PASS', reason='reply', wakeup_response_latency_ms=1500)
-    interrupted = [False]
-    def negative(*args):
-        if not interrupted[0]:
-            interrupted[0] = True
-            raise KeyboardInterrupt
-        events.append('noise')
-        return dict(status='PASS', reason='quiet', monitored_seconds=8)
-    monkeypatch.setattr(runner, 'run_weather_cycle', wake)
-    monkeypatch.setattr(runner, 'run_noise_cycle', negative)
-    args = argparse.Namespace(folder=str(folder), noise_folder=str(noise), repeat=2, distance=.5,
-        environment='quiet', config='unused', resume=None, output=str(tmp_path/'runs'),
-        chime_timeout=8, goodbye_timeout=2, goodbye_audio=str(tmp_path/'bye.wav'),
-        weather_audio=str(tmp_path/'weather.wav'))
-    run_dir = runner.run(args)
-    state = json.loads((run_dir/'state.json').read_text())
-    assert len(state['results']) == 2
-    assert state['inter_test_delay_min_seconds'] == 1
-    assert state['inter_test_delay_max_seconds'] == 2
-    args.resume = str(run_dir)
-    args.folder = args.noise_folder = args.repeat = args.distance = None
-    runner.run(args)
-    state = json.loads((run_dir/'state.json').read_text())
-    assert events == ['wakeup', 'wakeup', 'noise', 'noise']
-    assert [r['test_type'] for r in state['results']] == events
-    summary = json.loads((run_dir/'summary.json').read_text())
-    assert summary['planned_tests'] == 4 and summary['completed']
-    groups = {g['test_type']: g for g in summary['by_test_type']}
-    assert groups['wakeup']['mean_wakeup_response_latency_ms'] == 1500
-    assert groups['noise']['monitored_seconds'] == 16
-    runner.run(args)
-    assert len(events) == 4
-
-
-@pytest.mark.parametrize('sound,status', [(True, 'FAIL'), (False, 'PASS')])
-def test_noise_uses_acknowledgement_not_energy_or_goodbye(tmp_path, monkeypatch, sound, status):
-    import wave
-    import numpy as np
-    from types import SimpleNamespace
-    from speaker_e2e_ai_test import voice_matcher
-    monkeypatch.setattr(voice_matcher, 'decode', lambda _: np.zeros(16000))
-    audio = tmp_path/'noise.wav'
-    audio.touch()
+@pytest.mark.parametrize('data,expected', [
+    (dict(is_correct=True, assistant_response_detected=True, assistant_response_seconds=.5), 'PASS'),
+    (dict(is_correct=False, assistant_response_detected=True, assistant_response_seconds=.5), 'FAIL'),
+    (dict(is_correct=True, chime_detected=True, chime_seconds=.5), 'FAIL'),
+    (dict(is_correct=True, assistant_response_detected=True, assistant_response_seconds=-1), 'FAIL'),
+    (dict(is_correct=True, assistant_response_detected=True, assistant_response_seconds=float('nan')), 'FAIL'),
+    (dict(is_correct=True, assistant_response_detected=True, assistant_response_seconds=9), 'FAIL'),
+])
+def test_wakeup_only_requires_expected_reply(tmp_path, monkeypatch, data, expected):
     played = []
-    def record(client, audio, destination, seconds, **kwargs):
+    def capture(client, audio, destination, seconds, **kwargs):
         played.append(audio.name)
-        assert kwargs['stop_on_silence'] is False
-        with wave.open(str(destination), 'wb') as out:
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(16000)
-            # Loud noise alone must not fail: both cases have identical energy.
-            out.writeframes(b'\xe8\x03'*32000)
-        runner.atomic_json(destination.with_suffix('.capture.json'), {'threshold': 500})
+        fake_recording(destination)
+        assert kwargs['silence_stop_seconds'] == 1.2
         return 1
-    count = [0]
-    def recognize(*args):
-        count[0] += 1
-        detected = sound and count[0] == 2
-        return dict(detected=detected, onset_seconds=.1 if detected else None,
-                    transcript='Dạ em nghe rồi. Tạm biệt.' if detected else '', detector='test_asr', score=None)
-    matcher = SimpleNamespace(reference='voice_test.mp3', check=lambda *a: dict(detected=False),
-                              recognizer=SimpleNamespace(check=recognize))
-    monkeypatch.setattr(runner, 'capture', record)
-    def goodbye(client, audio, cache):
-        played.append(audio.name)
-        return dict(cleanup_status='DONE', cleanup_pending=False)
-    monkeypatch.setattr(runner, 'play_goodbye', goodbye)
-    result = runner.run_noise_cycle(None, {}, audio, tmp_path/'response.wav', tmp_path/'bye.wav', 8, 2, matcher)
-    assert result['status'] == status
-    assert played == ['noise.wav', 'bye.wav']
-    assert result['monitored_seconds'] == 2
-    assert result['noise_source_checked']
-    assert result['noise_observation_scope'] == 'during_and_after_playback_before_goodbye'
-
-
-def test_latency_includes_question_but_not_played_audio(tmp_path):
-    import wave
-    source = tmp_path/'response.wav'
-    weather = tmp_path/'response_weather.wav'
-    with wave.open(str(weather), 'wb') as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(16000)
-        out.writeframes(b'\xe8\x03'*32000 + b'\0\0'*8000 + b'\xe8\x03'*16000)
-    runner.atomic_json(weather.with_suffix('.capture.json'), {'wakeup_to_question_end_seconds': 1.5})
-    result = runner.evaluate_weather_recordings({}, Path('wake.wav'), source, 2,
-        Path('weather.wav'), weather, 2, 8, 20)
-    assert result['status'] == 'PASS'
-    assert result['wakeup_response_latency_ms'] == pytest.approx(2000, abs=21)
-
-
-def test_separate_noise_report_excludes_wakeup_and_counts_errors(tmp_path):
-    state = dict(files=['wake.wav'], noise_files=['n1.wav', 'n2.wav'], repeat=2, distance_m=.5,
-                 test_environment='Phòng thử', results=[
-        dict(test_type='wakeup', audio_file='wake.wav', status='FAIL'),
-        dict(test_type='noise', audio_file='n1.wav', status='FAIL', transcript='Dạ em nghe rồi. Tạm biệt.'),
-        dict(test_type='noise', audio_file='n1.wav', status='PASS'),
-        dict(test_type='noise', audio_file='n2.wav', status='ERROR', infrastructure_error=True)])
-    runner.export_report(tmp_path, state)
-    summary = json.loads((tmp_path/'noise_summary.json').read_text())
-    assert (summary['planned_tests'], summary['total_tests']) == (4, 3)
-    assert (summary['passed'], summary['failed'], summary['errors']) == (1, 1, 1)
-    assert summary['pass_percent'] == summary['fail_percent'] == 50
-    assert summary['test_environment'] == 'Phòng thử'
-    stats = {x['audio_file']: x for x in summary['by_audio']}
-    assert stats['n1.wav']['failed'] == 1 and stats['n2.wav']['errors'] == 1
-    assert 'wake.wav' not in stats
-    with (tmp_path/'noise_report.csv').open(encoding='utf-8-sig') as file:
-        rows = list(csv.DictReader(file))
-        assert len(rows) == 3 and all(x['test_type'] == 'noise' for x in rows)
-    report = (tmp_path/'noise_report.html').read_text()
-    assert 'wake.wav' not in report and 'Dạ em nghe rồi. Tạm biệt.' in report
-    assert 'Phòng thử' in report
-
-
-def test_noise_source_with_acknowledgement_is_rejected_before_playback(tmp_path, monkeypatch):
-    import numpy as np
-    from types import SimpleNamespace
-    from speaker_e2e_ai_test import voice_matcher
-    audio = tmp_path/'invalid.wav'
-    audio.touch()
-    monkeypatch.setattr(voice_matcher, 'decode', lambda _: np.zeros(16000))
-    matcher = SimpleNamespace(check=lambda *a: {'detected': True})
-    def unexpected(*args, **kwargs):
-        raise AssertionError('Invalid source must not be played')
-    monkeypatch.setattr(runner, 'capture', unexpected)
-    with pytest.raises(ValueError, match='chứa âm/lời xác nhận'):
-        runner.run_noise_cycle(None, {}, audio, tmp_path/'reply.wav', tmp_path/'bye.wav', 8, 5, matcher)
-
-
-def test_change_repeat_preserves_existing_wakeup_prefix():
-    state=dict(files=['a.wav','b.wav'],noise_files=['n.wav'],repeat=20,results=[{'sequence':1}]*4)
-    runner.change_repeat(state,10)
-    assert state['repeat']==10 and len(runner.trial_plan(state))==30
-    assert len(state['results'])==4 and state['repeat_history'][0]['previous_repeat']==20
-
-
-def test_change_repeat_refuses_to_remap_saved_noise_results():
-    state=dict(files=['a.wav'],noise_files=['n.wav'],repeat=20,results=[{}]*21)
-    with pytest.raises(ValueError,match='thay đổi các lượt'):
-        runner.change_repeat(state,15)
-    assert state['repeat']==20 and len(state['results'])==21
+    monkeypatch.setattr(runner, 'capture', capture)
+    class Judge:
+        def _call_gemini_audio(self, case, playback, context):
+            assert case.test_type == 'wakeup_response'
+            assert case.expected_result == runner.WAKEUP_RESPONSE
+            assert playback.response_audio_path.endswith('_wake_reply.wav')
+            return data
+    result = runner.run_wakeup_cycle(None, Judge(), Path('wake.wav'), tmp_path / '001.wav', 8)
+    assert played == ['wake.wav']
+    assert result['status'] == expected

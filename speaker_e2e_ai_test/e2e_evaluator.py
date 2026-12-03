@@ -449,6 +449,22 @@ class GeminiAudioEvaluator(MockE2EEvaluator):
             )
             prompt["required_json_format"].update({key: None})
 
+        if case.test_type == "wakeup_response":
+            prompt["instruction"] = (
+                "Nghe bản thu phản hồi sau wakeup, audio lệnh đã được cắt bỏ. "
+                "is_correct=true CHỈ khi chính loa trợ lý nói đầy đủ câu: "
+                "Dạ em nghe rồi, anh chị cần em hỗ trợ điều gì ạ. "
+                "Bỏ qua khác biệt dấu câu, viết hoa và cách chép rồi/rôi, e/em. "
+                "Nếu không nghe được loa nói đầy đủ câu trên thì is_correct=false (FAIL), bao gồm im lặng, không nghe rõ, chỉ tiếng tinh, câu dạ em đây, lời khác hoặc câu thiếu nội dung. "
+                "Không tính giọng người xung quanh, tiếng ồn hoặc âm thanh từ file lệnh. "
+                "assistant_response_detected=true khi nghe rõ lời chính loa trợ lý; "
+                "assistant_response_seconds là giây bắt đầu câu phản hồi từ đầu bản thu, "
+                "null nếu không chắc. transcript chép đúng lời loa; reason giải thích kết luận. "
+                "Chỉ trả một JSON object."
+            )
+            prompt["required_json_format"].update(
+                assistant_response_detected=False, assistant_response_seconds=None)
+
         if case.test_type == "wakeup_weather":
             prompt["instruction"] = (
                 "Bản thu gồm phản hồi sau wakeup và phản hồi sau câu hỏi, ranh giới trong notes. "
@@ -470,20 +486,6 @@ class GeminiAudioEvaluator(MockE2EEvaluator):
             prompt["required_json_format"].update(chime_seconds=None, weather_seconds=None,
                 weather_response_detected=False, chime_detected=False,
                 assistant_response_detected=False, assistant_response_seconds=None)
-
-        if case.test_type == "wakeup_sound_after_question":
-            prompt["instruction"] = (
-                "Bản thu chỉ gồm phản hồi sau câu hỏi, đã cắt audio lệnh máy phát. "
-                "Chỉ xác định có âm thanh PHÁT RA TỪ LOA TRỢ LÝ hay không. "
-                "Có giọng nói bất kỳ, âm báo hoặc âm thanh phản hồi rõ ràng của loa là đạt. "
-                "Không chấm nội dung, không yêu cầu đúng thời tiết; lời chào, yêu cầu nói lại "
-                "hoặc báo lỗi vẫn đạt. Không tính tiếng ồn, người xung quanh hoặc tiếng lệnh "
-                "còn sót là phản hồi của trợ lý. Không chắc nguồn âm thì không xác nhận. "
-                "Trả assistant_sound_detected=true/false và assistant_sound_seconds là thời điểm "
-                "bắt đầu phản hồi tính từ đầu bản thu; null nếu không xác nhận. "
-                "transcript chép lời loa nếu có, reason giải thích ngắn. Chỉ trả JSON object."
-            )
-            prompt["required_json_format"].update(assistant_sound_detected=False, assistant_sound_seconds=None)
 
         payload = {
             "contents": [
